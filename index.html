@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图5.7.2 正交投影的最短距离</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+        }
+
+        :root {
+            --ink: #172033;
+            --panel: #ffffff;
+            --paper: #f7f9fc;
+            --line: #d9e1ec;
+            --navy: #18315d;
+            --teal: #1c9aa2;
+            --red: #d84534;
+            --blue: #2f80c9;
+            --green: #2f9d68;
+            --violet: #8f4fb3;
+            --gold: #d79a21;
+            --muted: #64748b;
+            --shadow: 0 12px 28px rgba(23, 32, 51, 0.14);
+        }
+
+        body {
+            min-height: 100vh;
+            color: var(--ink);
+            background:
+                linear-gradient(135deg, rgba(24, 49, 93, 0.96), rgba(28, 154, 162, 0.84)),
+                repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 38px),
+                repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 38px);
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        .header {
+            padding: 20px 24px 18px;
+            text-align: center;
+            color: #fff;
+            background: rgba(10, 25, 47, 0.38);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .header h1 {
+            font-size: clamp(1.7rem, 3vw, 2.45rem);
+            line-height: 1.2;
+            margin-bottom: 10px;
+            font-weight: 760;
+            letter-spacing: 0;
+        }
+
+        .subtitle {
+            max-width: 1100px;
+            margin: 0 auto;
+            color: rgba(255, 255, 255, 0.88);
+            font-size: clamp(0.98rem, 1.6vw, 1.16rem);
+            line-height: 1.65;
+        }
+
+        .layout {
+            width: min(1540px, 100%);
+            margin: 0 auto;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: minmax(280px, 330px) minmax(520px, 1fr) minmax(280px, 330px);
+            gap: 20px;
+            flex: 1;
+        }
+
+        .panel,
+        .stage {
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.58);
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+        }
+
+        .panel {
+            padding: 20px;
+            align-self: start;
+        }
+
+        .panel h2 {
+            font-size: 1.16rem;
+            color: var(--navy);
+            margin-bottom: 14px;
+        }
+
+        .step-list {
+            display: grid;
+            gap: 10px;
+        }
+
+        .step-btn,
+        .control-btn {
+            border: 1px solid var(--line);
+            background: #fff;
+            color: var(--ink);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+        }
+
+        .step-btn {
+            text-align: left;
+            padding: 12px 13px;
+        }
+
+        .step-btn:hover,
+        .control-btn:hover {
+            transform: translateY(-1px);
+            border-color: rgba(28, 154, 162, 0.7);
+            box-shadow: 0 7px 16px rgba(23, 32, 51, 0.12);
+        }
+
+        .step-btn.active {
+            border-color: var(--teal);
+            background: #eefafa;
+            box-shadow: inset 4px 0 0 var(--teal);
+        }
+
+        .step-name {
+            display: block;
+            font-size: 0.98rem;
+            font-weight: 760;
+            margin-bottom: 4px;
+        }
+
+        .step-formula {
+            display: block;
+            color: var(--muted);
+            font-family: "Cambria Math", "Times New Roman", serif;
+            font-size: 0.96rem;
+            line-height: 1.45;
+        }
+
+        .field {
+            margin: 16px 0;
+        }
+
+        .field label {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            color: #27364c;
+            font-size: 0.98rem;
+            margin-bottom: 8px;
+        }
+
+        .value-pill {
+            min-width: 70px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #eef3f8;
+            color: var(--navy);
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--teal);
+        }
+
+        .button-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .control-btn {
+            min-height: 42px;
+            font-weight: 720;
+        }
+
+        .control-btn.primary {
+            background: linear-gradient(135deg, var(--navy), var(--teal));
+            border-color: transparent;
+            color: #fff;
+        }
+
+        .stage {
+            min-width: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stage-top {
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 16px 18px 0;
+            align-items: flex-start;
+        }
+
+        .stage-title h2 {
+            font-size: 1.28rem;
+            color: var(--navy);
+            margin-bottom: 4px;
+        }
+
+        .stage-title p {
+            color: var(--muted);
+            line-height: 1.5;
+            font-size: 0.95rem;
+        }
+
+        .formula-box {
+            min-width: 300px;
+            max-width: 440px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: #f4f7fb;
+            border: 1px solid var(--line);
+            font-family: "Cambria Math", "Times New Roman", serif;
+            font-size: 1rem;
+            color: var(--navy);
+            text-align: center;
+            line-height: 1.45;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            height: min(68vh, 650px);
+            min-height: 470px;
+            margin: 12px 18px 18px;
+            border-radius: 8px;
+            overflow: hidden;
+            background: var(--paper);
+            border: 1px solid var(--line);
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .hint {
+            position: absolute;
+            left: 14px;
+            bottom: 12px;
+            max-width: calc(100% - 28px);
+            padding: 7px 10px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.84);
+            color: #344256;
+            border: 1px solid rgba(217, 225, 236, 0.9);
+            font-size: 0.86rem;
+        }
+
+        .readout-box {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: #f8fafc;
+            padding: 13px 14px;
+            margin-bottom: 12px;
+        }
+
+        .readout-box strong {
+            display: block;
+            margin-bottom: 8px;
+            color: var(--navy);
+            font-size: 0.98rem;
+        }
+
+        .readout-box p {
+            color: #37465c;
+            line-height: 1.55;
+            font-size: 0.94rem;
+        }
+
+        .metric-row {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 10px;
+            align-items: center;
+            padding: 7px 0;
+            border-bottom: 1px solid #edf2f7;
+            color: #344256;
+            font-size: 0.94rem;
+        }
+
+        .metric-row:last-child {
+            border-bottom: 0;
+        }
+
+        .metric-row span:last-child {
+            font-family: "Cambria Math", "Times New Roman", serif;
+            color: var(--navy);
+            font-weight: 720;
+        }
+
+        .legend {
+            display: grid;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            color: #344256;
+            font-size: 0.94rem;
+        }
+
+        .swatch {
+            width: 18px;
+            height: 18px;
+            border-radius: 4px;
+            border: 1px solid rgba(23, 32, 51, 0.14);
+            flex: 0 0 auto;
+        }
+
+        .footer {
+            padding: 12px 20px;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.9);
+            background: rgba(10, 25, 47, 0.28);
+            font-size: 0.9rem;
+        }
+
+        @media (max-width: 1260px) {
+            .layout {
+                grid-template-columns: 1fr;
+                max-width: 880px;
+            }
+        }
+
+        @media (max-width: 620px) {
+            .header {
+                padding: 17px 14px 16px;
+            }
+
+            .layout {
+                padding: 14px;
+                gap: 14px;
+            }
+
+            .panel {
+                padding: 16px;
+            }
+
+            .stage-top {
+                flex-direction: column;
+                padding: 16px 16px 0;
+            }
+
+            .formula-box {
+                width: 100%;
+                min-width: 0;
+                font-size: 0.93rem;
+            }
+
+            .canvas-wrap {
+                min-height: 420px;
+                height: 430px;
+                margin: 12px 16px 16px;
+            }
+
+            .button-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>图 5.7.2 正交投影的最短距离</h1>
+        <p class="subtitle">在子空间 S 中寻找离 b 最近的向量：若 b-a 垂直于 S，则 a 就是 b 在 S 上的正交投影。</p>
+    </header>
+
+    <main class="layout">
+        <section class="panel" aria-label="正交投影最短距离步骤">
+            <h2>演示步骤</h2>
+            <div class="step-list" role="tablist" aria-label="图5.7.2步骤">
+                <button class="step-btn active" role="tab" aria-selected="true" data-step="0">
+                    <span class="step-name">1. 子空间 S 与向量 b</span>
+                    <span class="step-formula">b 不一定属于 S</span>
+                </button>
+                <button class="step-btn" role="tab" aria-selected="false" data-step="1">
+                    <span class="step-name">2. 作垂线得到 a</span>
+                    <span class="step-formula">b-a ⟂ S</span>
+                </button>
+                <button class="step-btn" role="tab" aria-selected="false" data-step="2">
+                    <span class="step-name">3. 任取 c ∈ S</span>
+                    <span class="step-formula">比较 ||b-c|| 与 ||b-a||</span>
+                </button>
+                <button class="step-btn" role="tab" aria-selected="false" data-step="3">
+                    <span class="step-name">4. 直角三角形</span>
+                    <span class="step-formula">b-c=(b-a)+(a-c)</span>
+                </button>
+                <button class="step-btn" role="tab" aria-selected="false" data-step="4">
+                    <span class="step-name">5. 距离最小</span>
+                    <span class="step-formula">||b-c||²=||b-a||²+||a-c||²</span>
+                </button>
+            </div>
+
+            <div class="field">
+                <label for="offset">c 偏离投影点 <span class="value-pill" id="offsetValue">0.80</span></label>
+                <input id="offset" type="range" min="-1.35" max="1.35" value="0.80" step="0.05">
+            </div>
+
+            <div class="field">
+                <label for="height">b 到 S 的距离 <span class="value-pill" id="heightValue">1.15</span></label>
+                <input id="height" type="range" min="0.45" max="1.85" value="1.15" step="0.05">
+            </div>
+
+            <div class="field">
+                <label for="view">观察角度 <span class="value-pill" id="viewValue">-50°</span></label>
+                <input id="view" type="range" min="-65" max="65" value="-50" step="1">
+            </div>
+
+            <div class="button-row">
+                <button class="control-btn primary" id="playBtn">播放</button>
+                <button class="control-btn" id="resetBtn">重置</button>
+            </div>
+        </section>
+
+        <section class="stage" aria-label="正交投影最短距离图">
+            <div class="stage-top">
+                <div class="stage-title">
+                    <h2 id="stageTitle">向量 b 与子空间 S</h2>
+                    <p id="stageSubtitle">蓝色平面表示子空间 S，红色向量 b 的端点不在平面内。</p>
+                </div>
+                <div class="formula-box" id="formulaBox">寻找 a ∈ S，使 ||b-a|| 最小</div>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="graph" aria-label="正交投影和最短距离动态图"></canvas>
+                <div class="hint">拖动 c 偏离投影点，可观察斜边 ||b-c|| 总不小于垂线段 ||b-a||</div>
+            </div>
+        </section>
+
+        <aside class="panel" aria-label="当前读数">
+            <h2>当前读数</h2>
+            <div class="readout-box">
+                <strong>几何解释</strong>
+                <p id="geometryReadout">先固定子空间 S 和向量 b。我们要在 S 中找一个向量，尽可能接近 b。</p>
+            </div>
+            <div class="readout-box">
+                <strong>关键关系</strong>
+                <p id="conditionReadout">若 b-a ⟂ S，则 a 是 b 在 S 上的正交投影。</p>
+            </div>
+            <div class="readout-box">
+                <strong>距离读数</strong>
+                <div class="metric-row"><span>垂线段 ||b-a||</span><span id="baReadout">1.15</span></div>
+                <div class="metric-row"><span>平面内 ||a-c||</span><span id="acReadout">1.08</span></div>
+                <div class="metric-row"><span>斜线段 ||b-c||</span><span id="bcReadout">1.58</span></div>
+            </div>
+            <div class="legend">
+                <div class="legend-item"><span class="swatch" style="background:#2f80c9"></span>子空间 S</div>
+                <div class="legend-item"><span class="swatch" style="background:#d84534"></span>目标向量 b</div>
+                <div class="legend-item"><span class="swatch" style="background:#2f9d68"></span>投影向量 a</div>
+                <div class="legend-item"><span class="swatch" style="background:#d79a21"></span>垂直残差 b-a</div>
+                <div class="legend-item"><span class="swatch" style="background:#8f4fb3"></span>任意向量 c</div>
+            </div>
+        </aside>
+    </main>
+
+    <footer class="footer">线性代数动态演示 | 第五章 最小二乘法 | 图 5.7.2</footer>
+
+    <script>
+        const canvas = document.getElementById("graph");
+        const ctx = canvas.getContext("2d");
+        const stepButtons = [...document.querySelectorAll(".step-btn")];
+        const offsetInput = document.getElementById("offset");
+        const offsetValue = document.getElementById("offsetValue");
+        const heightInput = document.getElementById("height");
+        const heightValue = document.getElementById("heightValue");
+        const viewInput = document.getElementById("view");
+        const viewValue = document.getElementById("viewValue");
+        const playBtn = document.getElementById("playBtn");
+        const resetBtn = document.getElementById("resetBtn");
+        const stageTitle = document.getElementById("stageTitle");
+        const stageSubtitle = document.getElementById("stageSubtitle");
+        const formulaBox = document.getElementById("formulaBox");
+        const geometryReadout = document.getElementById("geometryReadout");
+        const conditionReadout = document.getElementById("conditionReadout");
+        const baReadout = document.getElementById("baReadout");
+        const acReadout = document.getElementById("acReadout");
+        const bcReadout = document.getElementById("bcReadout");
+
+        const colors = {
+            ink: "#172033",
+            navy: "#18315d",
+            grid: "#d9e1ec",
+            axis: "#344256",
+            plane: "#2f80c9",
+            b: "#d84534",
+            a: "#2f9d68",
+            residual: "#d79a21",
+            c: "#8f4fb3",
+            muted: "#64748b"
+        };
+
+        const steps = [
+            {
+                title: "向量 b 与子空间 S",
+                subtitle: "蓝色平面表示子空间 S，红色向量 b 的端点不在平面内。",
+                formula: "寻找 a ∈ S，使 ||b-a|| 最小",
+                geometry: "先固定子空间 S 和向量 b。我们要在 S 中找一个向量，尽可能接近 b。",
+                condition: "目标：min<sub>a∈S</sub> ||b-a||"
+            },
+            {
+                title: "从 b 向 S 作垂线",
+                subtitle: "垂足 a 落在子空间 S 中，金色向量 b-a 垂直于整个子空间。",
+                formula: "b-a ⟂ S",
+                geometry: "当 b-a 垂直于 S 时，a 是 b 在 S 上的正交投影。",
+                condition: "对任意 s∈S，(b-a)·s=0"
+            },
+            {
+                title: "任取另一个 c ∈ S",
+                subtitle: "紫色向量 c 也在 S 中，但通常不等于投影向量 a。",
+                formula: "c ∈ S,  c ≠ a",
+                geometry: "拖动 c 的位置，可以看到从 b 到 c 的距离会随之变化。",
+                condition: "比较 ||b-c|| 和 ||b-a||"
+            },
+            {
+                title: "分解 b-c",
+                subtitle: "从 c 到 b 的向量可以分成平面内的 a-c 与垂直方向的 b-a。",
+                formula: "b-c = (b-a) + (a-c)",
+                geometry: "因为 b-a 垂直于 S，而 a-c 在 S 中，所以这两条边互相垂直。",
+                condition: "(b-a) ⟂ (a-c)"
+            },
+            {
+                title: "垂线段最短",
+                subtitle: "直角三角形的斜边不短于任一直角边，因此 a 是离 b 最近的点。",
+                formula: "||b-c||² = ||b-a||² + ||a-c||²",
+                geometry: "只要 c≠a，就有 ||a-c||>0，从而 ||b-c||>||b-a||。",
+                condition: "因此 ||b-a|| = min<sub>c∈S</sub> ||b-c||"
+            }
+        ];
+
+        const state = {
+            step: 0,
+            offset: 0.8,
+            height: 1.15,
+            view: -50,
+            playing: false,
+            tick: 0,
+            scale: 105,
+            center: { x: 0, y: 0 }
+        };
+
+        const u = [2.25, 0.24, -0.34];
+        const v = [-0.25, 1.86, 0.55];
+        const aUv = [0.62, 0.48];
+        const cDir = normalize(add(scale(u, 0.9), scale(v, -0.35)));
+        const a = planePoint(aUv[0], aUv[1]);
+        const normal = normalize(cross(u, v));
+
+        function add(p, q) {
+            return [p[0] + q[0], p[1] + q[1], p[2] + q[2]];
+        }
+
+        function sub(p, q) {
+            return [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        }
+
+        function scale(p, k) {
+            return [p[0] * k, p[1] * k, p[2] * k];
+        }
+
+        function cross(p, q) {
+            return [
+                p[1] * q[2] - p[2] * q[1],
+                p[2] * q[0] - p[0] * q[2],
+                p[0] * q[1] - p[1] * q[0]
+            ];
+        }
+
+        function length(p) {
+            return Math.hypot(p[0], p[1], p[2]);
+        }
+
+        function normalize(p) {
+            const len = length(p) || 1;
+            return scale(p, 1 / len);
+        }
+
+        function planePoint(s, t) {
+            return add(scale(u, s), scale(v, t));
+        }
+
+        function targetB() {
+            return add(a, scale(normal, state.height));
+        }
+
+        function pointC() {
+            return add(a, scale(cDir, state.offset));
+        }
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+            canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            state.center = { x: rect.width * 0.45, y: rect.height * 0.58 };
+            state.scale = Math.min(rect.width * 0.18, rect.height * 0.19);
+            draw();
+        }
+
+        function project(p) {
+            const yaw = state.view * Math.PI / 180;
+            const pitch = 0.98;
+            const x1 = p[0] * Math.cos(yaw) - p[1] * Math.sin(yaw);
+            const y1 = p[0] * Math.sin(yaw) + p[1] * Math.cos(yaw);
+            const z1 = p[2];
+            const y2 = y1 * Math.cos(pitch) - z1 * Math.sin(pitch);
+            const depth = y1 * Math.sin(pitch) + z1 * Math.cos(pitch);
+            return {
+                x: state.center.x + x1 * state.scale,
+                y: state.center.y - y2 * state.scale,
+                depth
+            };
+        }
+
+        function draw() {
+            const rect = canvas.getBoundingClientRect();
+            ctx.clearRect(0, 0, rect.width, rect.height);
+            drawBackground(rect.width, rect.height);
+
+            const b = targetB();
+            const c = pointC();
+            const showProjection = state.step >= 1;
+            const showC = state.step >= 2;
+            const showTriangle = state.step >= 3;
+            const showConclusion = state.step >= 4;
+
+            drawPlane();
+            drawPlaneGrid();
+            drawVector([0, 0, 0], b, colors.b, "b", 4.2);
+
+            if (showProjection) {
+                drawVector([0, 0, 0], a, colors.a, "a", 4);
+                drawVector(a, b, colors.residual, "b-a", 4);
+                drawPoint(a, colors.a, 6, "投影点");
+                drawRightAngleMarker(a, sub(b, a));
+            }
+
+            if (showC) {
+                drawVector([0, 0, 0], c, colors.c, "c", 3.2);
+                drawPoint(c, colors.c, 5.5);
+                drawDashedLine(b, c, colors.c, 2, [7, 7], 0.9);
+                labelAt(scale(add(b, c), 0.5), "b-c", colors.c, 14);
+            }
+
+            if (showTriangle) {
+                drawVector(c, a, colors.a, "", 3.2);
+                drawDashedLine(a, c, colors.a, 1.5, [5, 5], 0.45);
+                labelAt(scale(add(a, c), 0.5), "a-c", colors.a, 14);
+            }
+
+            if (showConclusion) {
+                drawFormulaBadge();
+                drawGlow(a, colors.a);
+            }
+
+            labelAt(planePoint(-0.7, 1.15), "S", colors.plane, 20, "bold");
+            drawPoint([0, 0, 0], colors.ink, 4.8, "O");
+        }
+
+        function drawBackground(width, height) {
+            ctx.save();
+            ctx.fillStyle = "#f7f9fc";
+            ctx.fillRect(0, 0, width, height);
+            ctx.strokeStyle = "rgba(217, 225, 236, 0.72)";
+            ctx.lineWidth = 1;
+            const gap = 34;
+            for (let x = -gap; x < width + gap; x += gap) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x + height * 0.28, height);
+                ctx.stroke();
+            }
+            for (let y = 0; y < height + gap; y += gap) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y - width * 0.13);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawPlane() {
+            const corners = [
+                planePoint(-0.75, -0.58),
+                planePoint(1.42, -0.58),
+                planePoint(1.42, 1.18),
+                planePoint(-0.75, 1.18)
+            ].map(project);
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(corners[0].x, corners[0].y);
+            corners.slice(1).forEach(pt => ctx.lineTo(pt.x, pt.y));
+            ctx.closePath();
+            ctx.fillStyle = "rgba(47, 128, 201, 0.16)";
+            ctx.fill();
+            ctx.strokeStyle = "rgba(47, 128, 201, 0.75)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawPlaneGrid() {
+            ctx.save();
+            ctx.strokeStyle = "rgba(47, 128, 201, 0.25)";
+            ctx.lineWidth = 1;
+            for (let s = -0.5; s <= 1.3; s += 0.25) {
+                drawLine(planePoint(s, -0.52), planePoint(s, 1.12));
+            }
+            for (let t = -0.45; t <= 1.05; t += 0.25) {
+                drawLine(planePoint(-0.68, t), planePoint(1.35, t));
+            }
+            ctx.restore();
+        }
+
+        function drawFormulaBadge() {
+            const rect = canvas.getBoundingClientRect();
+            const text = "||b-c||² = ||b-a||² + ||a-c||²";
+            ctx.save();
+            ctx.font = "700 15px 'Cambria Math', 'Times New Roman', serif";
+            const w = Math.min(rect.width - 36, ctx.measureText(text).width + 28);
+            const x = rect.width - w - 18;
+            const y = 18;
+            roundRect(x, y, w, 42, 8);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+            ctx.fill();
+            ctx.strokeStyle = "rgba(217, 225, 236, 0.95)";
+            ctx.stroke();
+            ctx.fillStyle = colors.navy;
+            ctx.fillText(text, x + 14, y + 27);
+            ctx.restore();
+        }
+
+        function drawGlow(point, color) {
+            const p = project(point);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 18 + Math.sin(state.tick / 10) * 3, 0, Math.PI * 2);
+            ctx.fillStyle = colorToRgba(color, 0.18);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawRightAngleMarker(base, vertical) {
+            const e1 = normalize(cDir);
+            const e2 = normalize(vertical);
+            const p1 = add(base, scale(e1, 0.18));
+            const p2 = add(p1, scale(e2, 0.18));
+            const p3 = add(base, scale(e2, 0.18));
+            const pts = [p1, p2, p3].map(project);
+            ctx.save();
+            ctx.strokeStyle = colors.residual;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            ctx.lineTo(pts[1].x, pts[1].y);
+            ctx.lineTo(pts[2].x, pts[2].y);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawVector(from, to, color, label, width = 3) {
+            const p = project(from);
+            const q = project(to);
+            const angle = Math.atan2(q.y - p.y, q.x - p.x);
+            const head = 12;
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = width;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(q.x, q.y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(q.x, q.y);
+            ctx.lineTo(q.x - head * Math.cos(angle - Math.PI / 7), q.y - head * Math.sin(angle - Math.PI / 7));
+            ctx.lineTo(q.x - head * Math.cos(angle + Math.PI / 7), q.y - head * Math.sin(angle + Math.PI / 7));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+            if (label) {
+                const direction = normalize(sub(to, from));
+                labelAt(add(to, scale(direction, 0.13)), label, color, label === "b" ? 22 : 15, label === "b" ? "bold" : "normal");
+            }
+        }
+
+        function drawDashedLine(from, to, color, width = 1.5, dash = [6, 6], alpha = 1) {
+            const p = project(from);
+            const q = project(to);
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = alpha;
+            ctx.lineWidth = width;
+            ctx.setLineDash(dash);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(q.x, q.y);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawLine(from, to) {
+            const p = project(from);
+            const q = project(to);
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(q.x, q.y);
+            ctx.stroke();
+        }
+
+        function drawPoint(point, color, radius, label) {
+            const p = project(point);
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+            if (label) labelAt(point, label, color, 13);
+        }
+
+        function labelAt(point, text, color, size = 13, weight = "normal") {
+            const p = project(point);
+            ctx.save();
+            ctx.font = `${weight} ${size}px 'Cambria Math', 'Microsoft YaHei', serif`;
+            const metrics = ctx.measureText(text);
+            const paddingX = 6;
+            const paddingY = 4;
+            const boxW = metrics.width + paddingX * 2;
+            const boxH = size + paddingY * 2;
+            let x = p.x + 8;
+            let y = p.y - boxH - 3;
+            const rect = canvas.getBoundingClientRect();
+            x = Math.max(8, Math.min(x, rect.width - boxW - 8));
+            y = Math.max(8, Math.min(y, rect.height - boxH - 8));
+            roundRect(x, y, boxW, boxH, 6);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+            ctx.fill();
+            ctx.fillStyle = color;
+            ctx.fillText(text, x + paddingX, y + size + 1);
+            ctx.restore();
+        }
+
+        function roundRect(x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        function colorToRgba(hex, alpha) {
+            const value = hex.replace("#", "");
+            const r = parseInt(value.slice(0, 2), 16);
+            const g = parseInt(value.slice(2, 4), 16);
+            const b = parseInt(value.slice(4, 6), 16);
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+
+        function updateReadouts() {
+            const b = targetB();
+            const c = pointC();
+            const ba = length(sub(b, a));
+            const ac = length(sub(a, c));
+            const bc = length(sub(b, c));
+            offsetValue.textContent = state.offset.toFixed(2);
+            heightValue.textContent = state.height.toFixed(2);
+            viewValue.textContent = `${state.view}°`;
+            baReadout.textContent = ba.toFixed(2);
+            acReadout.textContent = ac.toFixed(2);
+            bcReadout.textContent = bc.toFixed(2);
+        }
+
+        function updateUI() {
+            stepButtons.forEach((button, index) => {
+                const active = index === state.step;
+                button.classList.toggle("active", active);
+                button.setAttribute("aria-selected", String(active));
+            });
+            const data = steps[state.step];
+            stageTitle.textContent = data.title;
+            stageSubtitle.textContent = data.subtitle;
+            formulaBox.innerHTML = data.formula;
+            geometryReadout.textContent = data.geometry;
+            conditionReadout.innerHTML = data.condition;
+            updateReadouts();
+            draw();
+        }
+
+        function setStep(step) {
+            state.step = (step + steps.length) % steps.length;
+            updateUI();
+        }
+
+        function animate() {
+            state.tick += 1;
+            if (state.playing && state.tick % 90 === 0) {
+                setStep(state.step + 1);
+            } else {
+                draw();
+            }
+            requestAnimationFrame(animate);
+        }
+
+        stepButtons.forEach(button => {
+            button.addEventListener("click", () => {
+                state.playing = false;
+                playBtn.textContent = "播放";
+                setStep(Number(button.dataset.step));
+            });
+        });
+
+        offsetInput.addEventListener("input", () => {
+            state.offset = Number(offsetInput.value);
+            updateUI();
+        });
+
+        heightInput.addEventListener("input", () => {
+            state.height = Number(heightInput.value);
+            updateUI();
+        });
+
+        viewInput.addEventListener("input", () => {
+            state.view = Number(viewInput.value);
+            updateUI();
+        });
+
+        playBtn.addEventListener("click", () => {
+            state.playing = !state.playing;
+            playBtn.textContent = state.playing ? "暂停" : "播放";
+        });
+
+        resetBtn.addEventListener("click", () => {
+            state.playing = false;
+            state.step = 0;
+            state.offset = 0.8;
+            state.height = 1.15;
+            state.view = -50;
+            offsetInput.value = state.offset;
+            heightInput.value = state.height;
+            viewInput.value = state.view;
+            playBtn.textContent = "播放";
+            updateUI();
+        });
+
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
+        updateUI();
+        animate();
+    </script>
+</body>
+</html>
